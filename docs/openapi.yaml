@@ -1,0 +1,998 @@
+openapi: 3.1.0
+info:
+  title: Lyra Store API
+  description: >-
+    Contrato documentado da API da Lyra Store. Rotas Better Auth sob /api/auth/*
+    são geradas pelo Better Auth e não estão expandidas operação por operação
+    neste arquivo. Corpos JSON têm limite de 100 KB, e schemas de entrada rejeitam
+    campos desconhecidos. A implementação em apps/server continua sendo a fonte da verdade.
+  version: 1.0.0
+  contact:
+    name: Lyra Store
+servers:
+  - url: http://localhost:3000
+    description: Ambiente local com Docker Compose
+tags:
+  - name: Health
+  - name: Catálogo
+  - name: Sacola
+  - name: Checkout e pedidos
+  - name: Webhooks
+  - name: Administração
+    description: Todas as operações desta seção exigem sessão Better Auth com papel ADMIN.
+security: []
+paths:
+  /:
+    get:
+      tags: [Health]
+      summary: Verifica se o processo HTTP responde
+      responses:
+        '200':
+          description: Processo ativo
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: OK
+
+  /health:
+    get:
+      tags: [Health]
+      summary: Verifica a API e a conexão com o banco
+      responses:
+        '200':
+          description: API e banco disponíveis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: API sem conexão saudável com o banco
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/products:
+    get:
+      tags: [Catálogo]
+      summary: Lista produtos e categorias da vitrine
+      parameters:
+        - in: query
+          name: category
+          schema: { type: string, minLength: 1 }
+        - in: query
+          name: search
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [featured, price_asc, price_desc, name_asc]
+            default: featured
+      responses:
+        '200':
+          description: Catálogo público
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [products, categories]
+                properties:
+                  products:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+
+  /api/products/{slug}:
+    get:
+      tags: [Catálogo]
+      summary: Consulta um produto ativo por slug
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Produto encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [product]
+                properties:
+                  product: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/shipping:
+    get:
+      tags: [Catálogo]
+      summary: Consulta a taxa fixa de envio
+      description: Retorna a taxa em centavos. Ela só se aplica quando o carrinho contém ao menos um produto que requer envio.
+      responses:
+        '200':
+          description: Configuração pública do frete
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shippingFeeCents]
+                properties:
+                  shippingFeeCents: { type: integer, minimum: 0 }
+
+  /api/categories:
+    get:
+      tags: [Catálogo]
+      summary: Lista categorias públicas ativas
+      responses:
+        '200':
+          description: Categorias da vitrine
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+
+  /api/cart:
+    get:
+      tags: [Sacola]
+      summary: Consulta a sacola persistida da conta atual
+      security:
+        - SessionCookie: []
+      responses:
+        '200': { $ref: '#/components/responses/CartResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Sacola]
+      summary: Remove todos os itens da sacola
+      security:
+        - SessionCookie: []
+      responses:
+        '200': { $ref: '#/components/responses/CartResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/cart/items:
+    post:
+      tags: [Sacola]
+      summary: Adiciona um produto à sacola
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CartItemInput' }
+      responses:
+        '200': { $ref: '#/components/responses/CartResponse' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/cart/items/{productId}:
+    patch:
+      tags: [Sacola]
+      summary: Altera a quantidade de um item; zero remove o produto
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CartQuantityInput' }
+      responses:
+        '200': { $ref: '#/components/responses/CartResponse' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Sacola]
+      summary: Remove um produto da sacola
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200': { $ref: '#/components/responses/CartResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/cart/merge:
+    post:
+      tags: [Sacola]
+      summary: Mescla itens locais com a sacola persistida
+      description: Produtos indisponíveis são ignorados e a quantidade é limitada ao estoque.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/CartItemInput' }
+      responses:
+        '200': { $ref: '#/components/responses/CartResponse' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/checkout:
+    post:
+      tags: [Checkout e pedidos]
+      summary: Cria pedido e sessão hospedada do Stripe Checkout
+      description: >-
+        Login é opcional. Os preços enviados pelo cliente não são aceitos; a API
+        consulta preço, status e estoque no banco. Produtos físicos reservam estoque
+        de forma transacional e adicionam a taxa fixa de envio. Apenas produtos físicos
+        podem ser comprados e exigem endereço. Para visitantes, define um cookie de
+        acesso ao pedido.
+      security:
+        - {}
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutInput' }
+      responses:
+        '201':
+          description: Pedido e Checkout Session criados; checkouts de visitante recebem cookie HttpOnly de acesso ao pedido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutCreated' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/payments/{id}:
+    get:
+      tags: [Checkout e pedidos]
+      summary: Consulta um pedido/pagamento e sincroniza pedido pendente
+      description: >-
+        Pedidos de clientes exigem a sessão do dono ou de um administrador. Pedidos de
+        visitantes exigem o cookie HttpOnly específico emitido no checkout. A API não
+        aceita o identificador da sessão Stripe como autorização.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Pedido e itens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/payments/{id}/download/{productId}:
+    get:
+      tags: [Checkout e pedidos]
+      summary: Baixa arquivo de um pedido digital legado pago e autorizado
+      description: >-
+        Exige sessão do dono/admin ou cookie HttpOnly de acesso ao pedido convidado.
+        Disponivel somente para pedidos digitais antigos ja pagos, anteriores ao catalogo fisico. O pedido
+        precisa conter o produto solicitado. O arquivo
+        é transmitido pelo servidor a partir de um bucket privado, sem URL pública.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Arquivo ZIP ou PDF com Content-Disposition attachment
+          content:
+            application/zip: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/orders:
+    get:
+      tags: [Checkout e pedidos]
+      summary: Lista pedidos da conta autenticada
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Pedidos do usuário atual
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/orders/{id}:
+    get:
+      tags: [Checkout e pedidos]
+      summary: Consulta pedido próprio
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Pedido encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orders/{id}/cancel:
+    post:
+      tags: [Checkout e pedidos]
+      summary: Cancela pedido próprio que aguarda pagamento
+      description: Encerra a sessão aberta no Stripe e libera a reserva de estoque enquanto o pedido permanece pendente.
+      security: [{ SessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Pedido cancelado; retorna o pedido atualizado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+
+  /api/orders/{id}/refund:
+    post:
+      tags: [Checkout e pedidos]
+      summary: Solicita o estorno integral de pedido próprio pago
+      description: O Stripe recebe uma solicitação idempotente de estorno pelo PaymentIntent; a API atualiza o pedido após a confirmação do gateway.
+      security: [{ SessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Pedido atualizado como estornado ou aguardando confirmação do Stripe }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+
+  /api/webhooks/stripe:
+    post:
+      tags: [Webhooks]
+      summary: Recebe evento Stripe assinado
+      parameters:
+        - in: header
+          name: stripe-signature
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Payload bruto de evento Stripe; validado pelo SDK com stripe-signature.
+      responses:
+        '200':
+          description: Evento aceito ou reconhecido como não aplicável
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean, const: true }
+                  eventType: { type: string }
+                  orderId: { type: [string, 'null'] }
+                  ignored: { type: boolean }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+
+  /api/admin/products:
+    get:
+      tags: [Administração]
+      summary: Lista produtos, inclusive inativos
+      security:
+        - SessionCookie: []
+      parameters:
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [featured, price_asc, price_desc, name_asc] }
+      responses:
+        '200': { $ref: '#/components/responses/ProductAdminList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Administração]
+      summary: Cria produto
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '201':
+          description: Produto criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [product]
+                properties:
+                  product: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/products/{id}:
+    patch:
+      tags: [Administração]
+      summary: Atualiza produto
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductUpdate' }
+      responses:
+        '200':
+          description: Produto atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [product]
+                properties:
+                  product: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Administração]
+      summary: Exclui produto que não esteja ligado a pedido
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Produto removido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/categories:
+    get:
+      tags: [Administração]
+      summary: Lista categorias, inclusive inativas
+      security:
+        - SessionCookie: []
+      responses:
+        '200': { $ref: '#/components/responses/CategoryList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Administração]
+      summary: Cria categoria
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '201':
+          description: Categoria criada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/categories/{id}:
+    patch:
+      tags: [Administração]
+      summary: Atualiza categoria
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryUpdate' }
+      responses:
+        '200':
+          description: Categoria atualizada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Administração]
+      summary: Exclui categoria sem produtos associados
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Categoria removida
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/upload:
+    post:
+      tags: [Administração]
+      summary: Envia imagem de produto para o storage S3 compatível
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Imagem até 5 MB; JPEG, PNG, WebP, SVG, AVIF ou GIF.
+      responses:
+        '201':
+          description: Imagem salva
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, key]
+                properties:
+                  url: { type: string, format: uri }
+                  key: { type: string }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/admin/orders:
+    get:
+      tags: [Administração]
+      summary: Lista todos os pedidos para o painel administrativo
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/orders/{id}/fulfillment:
+    patch:
+      tags: [Administração]
+      summary: Avança a expedição de um pedido pago
+      description: Permite somente a próxima etapa. O código de rastreio é opcional ao marcar o pedido como enviado.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderFulfillmentUpdate' }
+      responses:
+        '200':
+          description: Pedido atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: header
+      name: Cookie
+      description: >-
+        Envie os cookies de sessão emitidos pelo Better Auth. O nome de cookie pode
+        conter prefixo Secure em produção; use o Cookie retornado no ambiente atual.
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, minLength: 1 }
+    Slug:
+      in: path
+      name: slug
+      required: true
+      schema: { type: string, minLength: 1 }
+    ProductId:
+      in: path
+      name: productId
+      required: true
+      schema: { type: string, minLength: 1 }
+  responses:
+    InvalidInput:
+      description: Payload, parâmetro ou JSON inválido
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: Sessão ausente ou inválida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: Usuário sem permissão para este recurso
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotFound:
+      description: Recurso não encontrado ou indisponível
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: Conflito de estoque ou estado de negócio
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    UpstreamError:
+      description: Erro ao criar a sessão no gateway
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unavailable:
+      description: Serviço externo não configurado ou indisponível
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    CartResponse:
+      description: Estado atual da sacola
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Cart' }
+    ProductAdminList:
+      description: Produtos e categorias para administração
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [products, categories]
+            properties:
+              products:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+              categories:
+                type: array
+                items: { $ref: '#/components/schemas/Category' }
+    CategoryList:
+      description: Categorias administrativas
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [categories]
+            properties:
+              categories:
+                type: array
+                items: { $ref: '#/components/schemas/Category' }
+  schemas:
+    ApiError:
+      type: object
+      properties:
+        error: { type: string }
+        details: {}
+        issues:
+          type: array
+          items: { type: object, additionalProperties: true }
+        path: { type: string }
+      additionalProperties: true
+    HealthResponse:
+      type: object
+      required: [status, service, database, timestamp]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string, const: api }
+        database: { type: string, enum: [ok, error, skipped] }
+        timestamp: { type: string, format: date-time }
+    Category:
+      type: object
+      required: [id, name, slug, active, sortOrder, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        active: { type: boolean }
+        sortOrder: { type: integer }
+        productCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CategoryInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60 }
+        slug: { type: string, minLength: 2, maxLength: 60, pattern: '^[a-z0-9-]+$' }
+        sortOrder: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+        active: { type: boolean, default: true }
+    CategoryUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60 }
+        slug: { type: string, minLength: 2, maxLength: 60, pattern: '^[a-z0-9-]+$' }
+        sortOrder: { type: integer, minimum: 0, maximum: 1000 }
+        active: { type: boolean }
+    Product:
+      type: object
+      required: [id, slug, name, subtitle, description, priceCents, categoryId, category, imageUrl, badge, specs, stock, requiresShipping, active, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        subtitle: { type: string }
+        description: { type: string }
+        priceCents: { type: integer, minimum: 0 }
+        categoryId: { type: string }
+        category: { type: string }
+        categorySlug: { type: string }
+        imageUrl: { type: string }
+        badge: { type: [string, 'null'] }
+        specs:
+          type: array
+          items: { type: string }
+        stock: { type: integer, minimum: 0 }
+        requiresShipping: { type: boolean, description: 'produto vendável pela loja sempre requer envio; false identifica apenas produto legado arquivado' }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProductInput:
+      type: object
+      additionalProperties: false
+      required: [name, subtitle, description, priceCents, categoryId, imageUrl, stock]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        slug: { type: string, minLength: 2, maxLength: 120, pattern: '^[a-z0-9-]+$' }
+        subtitle: { type: string, minLength: 3, maxLength: 180 }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        priceCents: { type: integer, minimum: 100, maximum: 100000000 }
+        categoryId: { type: string, minLength: 1 }
+        imageUrl: { type: string, minLength: 1, maxLength: 500 }
+        badge: { type: [string, 'null'], maxLength: 40 }
+        specs:
+          type: array
+          maxItems: 12
+          items: { type: string, minLength: 1, maxLength: 100 }
+        stock: { type: integer, minimum: 0, maximum: 100000 }
+        requiresShipping: { type: boolean, enum: [true], default: true, description: 'Produtos novos devem ser físicos.' }
+        active: { type: boolean, default: true }
+    ProductUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        slug: { type: string, minLength: 2, maxLength: 120, pattern: '^[a-z0-9-]+$' }
+        subtitle: { type: string, minLength: 3, maxLength: 180 }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        priceCents: { type: integer, minimum: 100, maximum: 100000000 }
+        categoryId: { type: string, minLength: 1 }
+        imageUrl: { type: string, minLength: 1, maxLength: 500 }
+        badge: { type: [string, 'null'], maxLength: 40 }
+        specs:
+          type: array
+          maxItems: 12
+          items: { type: string, minLength: 1, maxLength: 100 }
+        stock: { type: integer, minimum: 0, maximum: 100000 }
+        requiresShipping: { type: boolean, enum: [true], description: 'Não é possível converter um produto em digital.' }
+        active: { type: boolean }
+    CartItemInput:
+      type: object
+      additionalProperties: false
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, minLength: 1 }
+        quantity: { type: integer, minimum: 1, maximum: 99 }
+    CartQuantityInput:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity: { type: integer, minimum: 0, maximum: 99 }
+    CartItem:
+      type: object
+      required: [productId, quantity, lineTotalCents, product]
+      properties:
+        productId: { type: string }
+        quantity: { type: integer }
+        lineTotalCents: { type: integer }
+        product: { $ref: '#/components/schemas/Product' }
+    Cart:
+      type: object
+      required: [items, subtotalCents, totalQuantity]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CartItem' }
+        subtotalCents: { type: integer }
+        totalQuantity: { type: integer }
+    CheckoutInput:
+      type: object
+      additionalProperties: false
+      required: [customerName, customerEmail, shippingAddress, items]
+      properties:
+        customerName: { type: string, minLength: 2, maxLength: 120 }
+        customerEmail: { type: string, format: email, maxLength: 180 }
+        customerDocument: { type: string, maxLength: 32 }
+        shippingAddress: { type: string, maxLength: 300 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/CartItemInput' }
+    CheckoutCreated:
+      type: object
+      required: [orderId, orderNumber, checkoutUrl, stripeSessionId, status, paymentStatus, totalCents]
+      properties:
+        orderId: { type: string }
+        orderNumber: { type: string }
+        checkoutUrl: { type: string, format: uri }
+        stripeSessionId: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentStatus: { $ref: '#/components/schemas/OrderStatus' }
+        totalCents: { type: integer }
+    OrderStatus:
+      type: string
+      enum: [PENDING, PAID, FAILED, CANCELED, REFUNDED, REFUND_PENDING]
+    FulfillmentStatus:
+      type: string
+      enum: [NOT_APPLICABLE, UNFULFILLED, PROCESSING, SHIPPED, DELIVERED]
+    OrderFulfillmentUpdate:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [PROCESSING, SHIPPED, DELIVERED] }
+        trackingCode: { type: string, maxLength: 120 }
+    OrderItem:
+      type: object
+      required: [id, productId, productName, productSlug, productImageUrl, unitPriceCents, quantity, totalCents, requiresShipping]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        productName: { type: string }
+        productSlug: { type: string }
+        productImageUrl: { type: string }
+        unitPriceCents: { type: integer }
+        quantity: { type: integer }
+        totalCents: { type: integer }
+        requiresShipping: { type: boolean }
+    Order:
+      type: object
+      required: [id, orderNumber, userId, customerName, customerEmail, customerDocument, shippingAddress, status, paymentStatus, fulfillmentStatus, trackingCode, shippedAt, deliveredAt, currency, subtotalCents, shippingCents, totalCents, stripeSessionId, stripeCheckoutUrl, paidAt, items, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        orderNumber: { type: string }
+        userId: { type: [string, 'null'] }
+        customerName: { type: string }
+        customerEmail: { type: string, format: email }
+        customerDocument: { type: [string, 'null'] }
+        shippingAddress: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentStatus: { $ref: '#/components/schemas/OrderStatus' }
+        fulfillmentStatus: { $ref: '#/components/schemas/FulfillmentStatus' }
+        trackingCode: { type: [string, 'null'], maxLength: 120 }
+        shippedAt: { type: [string, 'null'], format: date-time }
+        deliveredAt: { type: [string, 'null'], format: date-time }
+        currency: { type: string, example: brl }
+        subtotalCents: { type: integer }
+        shippingCents: { type: integer, minimum: 0 }
+        totalCents: { type: integer }
+        stripeSessionId: { type: [string, 'null'] }
+        stripeCheckoutUrl: { type: [string, 'null'], format: uri }
+        paidAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItem' }
