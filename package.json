@@ -1,0 +1,69 @@
+{
+  "name": "fullstack-app",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "zod": "^4.6.7",
+      "typescript": "^6.0.3",
+      "@types/node": "^26.6.6",
+      "varlock": "1.25.0",
+      "better-auth": "1.7.22",
+      "lucide-react": "^1.72.0",
+      "next-themes": "^0.4.6",
+      "react": "^19.3.1",
+      "react-dom": "^19.3.1",
+      "sonner": "^2.0.8",
+      "@tailwindcss/postcss": "^4.3.5",
+      "@types/react": "^19.3.0",
+      "@types/react-dom": "^19.3.0",
+      "tailwindcss": "^4.3.5"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --filter=* dev",
+    "build": "bun run --filter=* build",
+    "check-types": "bun run --filter=* check-types",
+    "test": "bun run --filter=* test",
+    "docs:check-test-cases": "bun scripts/check-test-cases.ts",
+    "dev:web": "bun run --filter web dev",
+    "dev:server": "bun run --filter server dev",
+    "db:push": "bun run --filter @app/db db:push",
+    "db:studio": "bun run --filter @app/db db:studio",
+    "db:generate": "bun run --filter @app/db db:generate",
+    "db:migrate": "bun run --filter @app/db db:migrate",
+    "db:migrate:deploy": "bun run --filter @app/db db:migrate:deploy",
+    "db:seed": "bun run --filter @app/db db:seed",
+    "db:start": "docker compose up -d postgres",
+    "db:watch": "docker compose up postgres",
+    "db:stop": "docker compose stop postgres",
+    "db:down": "docker compose down postgres",
+    "docker:build": "docker compose build",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./apps/server/ && varlock codegen --path ./packages/db/",
+    "postinstall": "bun run env:generate && bun run db:generate",
+    "auth:generate": "cd apps/server && bun run auth:generate",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@app/config": "workspace:*",
+    "@types/node": "catalog:",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
+    "typescript": "catalog:",
+    "varlock": "catalog:"
+  },
+  "overrides": {
+    "@next/env": "npm:@varlock/nextjs-integration@2.0.1"
+  },
+  "packageManager": "bun@1.4.5"
+}

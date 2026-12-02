@@ -1,0 +1,43 @@
+{
+  "name": "server",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "tsdown",
+    "check-types": "tsc --noEmit",
+    "compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.mjs",
+    "test": "vitest run",
+    "upload:seed-images": "varlock run -- bun src/scripts/upload-seed-images.ts",
+    "env:generate": "varlock codegen",
+    "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma --yes"
+  },
+  "dependencies": {
+    "@app/auth": "workspace:*",
+    "@app/contracts": "workspace:*",
+    "@app/db": "workspace:*",
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "better-auth": "catalog:",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "helmet": "^8.1.0",
+    "multer": "^2.5.0",
+    "stripe": "^23.2.0",
+    "varlock": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@app/config": "workspace:*",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "catalog:",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.0",
+    "tsdown": "^0.23.7",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "vitest": "^3.2.3"
+  }
+}

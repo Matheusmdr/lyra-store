@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.*
+.bun/
+
+# Build output
+.next/
+dist/
+build/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.turbo/
+.nx/
+
+# Local environment
+.env
+.env.*
+!.env.example
+!.env.schema
+
+# Local data and logs
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.dump
+*.log
+logs/
+.cache/
+tmp/
+temp/
+
+# Editor swap files and operating systems
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
