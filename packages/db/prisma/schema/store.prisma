@@ -1,0 +1,133 @@
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+  REFUNDED
+  REFUND_PENDING
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+  REFUNDED
+  REFUND_PENDING
+}
+
+enum FulfillmentStatus {
+  NOT_APPLICABLE
+  UNFULFILLED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  active    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+
+  @@index([active, sortOrder])
+  @@map("category")
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  slug        String      @unique
+  name        String
+  subtitle    String
+  description String
+  priceCents  Int
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  imageUrl    String
+  badge       String?
+  specs       Json?
+  stock       Int         @default(0)
+  requiresShipping Boolean @default(true)
+  digitalAssetKey String?
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+
+  @@index([categoryId, active])
+  @@index([active, createdAt])
+  @@map("product")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@map("cart_item")
+}
+
+model Order {
+  id                    String        @id @default(cuid())
+  orderNumber           String        @unique
+  userId                String?
+  user                  User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customerName          String
+  customerEmail         String
+  customerDocument      String?
+  shippingAddress       String?
+  status                OrderStatus   @default(PENDING)
+  paymentStatus         PaymentStatus @default(PENDING)
+  fulfillmentStatus     FulfillmentStatus @default(UNFULFILLED)
+  currency              String        @default("brl")
+  subtotalCents         Int
+  totalCents            Int
+  shippingCents         Int           @default(0)
+  guestAccessTokenHash  String?       @unique
+  stripeSessionId       String?       @unique
+  stripePaymentIntentId String?
+  stripeCheckoutUrl     String?
+  stockDeducted         Boolean       @default(false)
+  stockReserved         Boolean       @default(false)
+  paidAt                DateTime?
+  trackingCode          String?
+  shippedAt             DateTime?
+  deliveredAt           DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  items                 OrderItem[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("order")
+}
+
+model OrderItem {
+  id              String  @id @default(cuid())
+  orderId         String
+  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName     String
+  productSlug     String
+  productImageUrl String
+  unitPriceCents  Int
+  quantity        Int
+  totalCents      Int
+  requiresShipping Boolean @default(true)
+
+  @@index([orderId])
+  @@map("order_item")
+}
