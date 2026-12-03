@@ -34,4 +34,3 @@ Com Stripe CLI, credenciais de teste e aplicação local:
 ## Gateway autorizado para a entrega
 
 O arquivo local do enunciado lista **Juntos Se Faz ou Pagsmile**. O autor informa que recebeu autorização da equipe para utilizar Stripe nesta entrega; portanto, a integração atual documenta a opção autorizada. A compra manual em modo de teste foi concluída; isso não substitui o registro separado de testes de webhook descrito acima.
-

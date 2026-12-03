@@ -178,4 +178,3 @@ Fontes: [`checkout.test.ts`](../apps/server/src/__tests__/checkout.test.ts) (API
 O inventário descreve apenas verificações encontradas nos arquivos de teste. Na busca atual não há suite Playwright/E2E; os testes web cobrem resolução de URLs e schemas administrativos, não fluxos renderizados completos. A suíte de pedidos não usa PostgreSQL real e não valida o checkout contra a Stripe real. Também não há teste visual automatizado das screenshots.
 
 Esses pontos são oportunidades de cobertura, não evidência de defeitos. Se forem adicionados testes de navegador ou integração real, registre-os em uma seção própria e mantenha separados dos casos unitários e de API com doubles.
-

@@ -37,4 +37,3 @@ Antes de expor uma instalação publicamente, decidir e configurar:
 8. Pipeline de build e publicação de imagens; migrations precisam ser aplicadas com controle antes de receber tráfego.
 
 O enunciado do desafio considera deploy um diferencial, não requisito mínimo. Este repositório não afirma que qualquer ambiente de produção foi implantado ou medido.
-

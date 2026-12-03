@@ -134,4 +134,3 @@ O middleware central em `apps/server/src/app.ts` diferencia:
 Objetos de entrada são validados com schemas Zod estritos: campos desconhecidos são rejeitados. O parser JSON aceita corpos de até 100 KB; o webhook Stripe recebe o corpo original para validação da assinatura.
 
 Não há um `code` de erro estável compartilhado em todas as respostas hoje. Clientes devem usar status HTTP e mensagens apropriadas, sem depender de campos não uniformes. Ao integrar um cliente, consulte `apps/server/src/app.ts`, que concentra o middleware de erros.
-

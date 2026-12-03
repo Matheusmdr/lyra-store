@@ -76,4 +76,3 @@ Outros eventos são reconhecidos como recebidos, mas não alteram o pedido neste
 4. Faça uma compra no modo de teste e confirme o evento nos logs da CLI e do serviço `server`.
 
 Sem chave Stripe, catálogo e navegação continuam disponíveis, mas o endpoint de checkout responde indisponível. A aplicação não implementa o simulador do projeto de referência; o gateway atualmente implementado é o Stripe, autorizado para esta entrega conforme informado pelo autor. Veja [Validação da integração](gateway-validacao.md) para os limites de evidência da conexão real.
-

@@ -80,4 +80,3 @@ Ao mudar o sistema visual, confira no mínimo: vitrine, card do produto, sacola,
 - A paleta global é apenas clara; dark mode não está configurado.
 - Existem aliases de fundo atmosférico com a mesma composição. Se a atmosfera mudar, mantenha-os sincronizados ou consolide-os.
 - As capturas disponíveis não substituem uma revisão visual de cada rota e estado.
-

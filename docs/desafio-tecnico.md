@@ -62,4 +62,3 @@ Os links da entrega devem ser enviados em resposta ao e-mail recebido. O prazo i
 | Documentação da API | Contrato em [api-contrato.md](api-contrato.md) e especificação em [openapi.yaml](openapi.yaml). |
 
 Essa tabela separa o texto original da autorização posterior informada pelo autor. A documentação da integração e do seu estado de validação está em [gateway-stripe.md](gateway-stripe.md) e [gateway-validacao.md](gateway-validacao.md).
-
