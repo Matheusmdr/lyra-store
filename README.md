@@ -166,10 +166,10 @@ O servidor semeia o catálogo automaticamente se o banco ainda não tiver produt
 
 ### Contas de demonstração
 
-As contas de demonstração são opcionais e ficam desligadas por padrão.
+As contas de demonstração ficam ativadas por padrão no ambiente local, incluindo Docker Compose e os arquivos `.env.example`. O servidor cria as contas durante a inicialização do seed, e a tela de login mostra os atalhos para preenchimento das credenciais.
 
-- No Compose, defina `ENABLE_DEMO_ACCOUNTS=true` e `NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=true` no `.env` da raiz e reconstrua a aplicação.
-- Em desenvolvimento local, defina `ENABLE_DEMO_ACCOUNTS=true` em `apps/server/.env` e `NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=true` em `apps/web/.env`. Se o catálogo já foi semeado, rode `bun run db:seed` novamente.
+- Para desativá-las no Compose, defina `ENABLE_DEMO_ACCOUNTS=false` e `NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=false` no `.env` da raiz e reconstrua a aplicação.
+- Em desenvolvimento local, defina `ENABLE_DEMO_ACCOUNTS=false` em `apps/server/.env` e `NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=false` em `apps/web/.env`, depois reinicie os serviços.
 
 Com a opção habilitada, as credenciais locais são:
 
