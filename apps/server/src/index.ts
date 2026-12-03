@@ -25,7 +25,7 @@ async function ensureInitialSeed() {
   }
 
   const productCount = await db.product.count();
-  if (productCount === 0) {
+  if (productCount === 0 || ENV.ENABLE_DEMO_ACCOUNTS) {
     await seedDatabase(db, { includeDemoAccounts: ENV.ENABLE_DEMO_ACCOUNTS });
     console.log(`Initial catalog seeded${ENV.ENABLE_DEMO_ACCOUNTS ? " with demo accounts" : ""}.`);
   }

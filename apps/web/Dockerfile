@@ -36,7 +36,7 @@ COPY packages/config/tsconfig.base.json ./packages/config/tsconfig.base.json
 
 ARG NEXT_PUBLIC_SERVER_URL=http://localhost:3000
 ENV NEXT_PUBLIC_SERVER_URL=${NEXT_PUBLIC_SERVER_URL}
-ARG NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=false
+ARG NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=true
 ENV NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS=${NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS}
 ENV NODE_ENV=production
 RUN cd apps/web && bun run build && rm -f .next/standalone/.env* .next/standalone/apps/web/.env*
